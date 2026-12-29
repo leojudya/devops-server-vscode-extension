@@ -12,7 +12,7 @@
 2. 開啟信任的專案資料夾，按活動列的 DevOps 圖示，選 **設定連線**，或從命令選擇區執行 **DevOps Server: 設定連線**。
 3. 分別輸入 Collection URL（例如 `https://devops.example.com/tfs/DefaultCollection`）、Team Project **名稱**，再選 **Windows 整合驗證** 或 **個人存取權杖 (PAT)**。若主機未使用 `/tfs`，保留實際部署的路徑即可。網址不要加專案或 `_apis`。
 4. 按 **Ctrl+Alt+D**（macOS **Cmd+Alt+D**），輸入 `#42`、`42` 或標題關鍵字。直接按 Enter 可列出指派給你的項目。
-5. 開啟工作項目，點 **建立分支** 可從目前 HEAD 建立並切換到本機分支。按 **交給 Agent** 選擇工具。檢查變更、測試並自行推送分支後，執行 **DevOps Server: 建立 Pull Request**，也能由 Agent 提議建立草稿。
+5. 開啟工作項目，點 **建立分支** 可從目前 HEAD 建立並切換到本機分支。按 **加到 Chat** 會直接把整理成可讀文字的內容放進 Copilot Chat，不需再從整份 JSON 複製；或按 **交給 Agent** 選擇工具。檢查變更、測試並自行推送分支後，執行 **DevOps Server: 建立 Pull Request**，也能由 Agent 提議建立草稿。
 
 ## 選擇驗證方式
 
@@ -28,10 +28,10 @@ Windows 整合驗證使用系統的 Windows PowerShell 5.1 和 .NET，以目前 
 
 | 入口 | 使用方式 |
 | --- | --- |
-| VS Code Chat | 在「交給 Agent」選 VS Code Chat，確認草稿後送出。使用支援工具呼叫的模型，並在 Chat 工具選單啟用 DevOps 工具。 |
+| VS Code Chat | 在工作項目、PR 或建置按 **加到 Chat**（側欄行內按鈕、右鍵選單或詳細資料頁），或從「交給 Agent」選 VS Code Chat。內容會整理成標題、狀態、連結與各欄位文字，確認草稿後送出。使用支援工具呼叫的模型，並在 Chat 工具選單啟用 DevOps 工具。 |
 | 標準 MCP 用戶端 | 執行「管理本機 MCP 服務」，透過 Streamable HTTP 呼叫全部八個工具。 |
 | Claude Code、Codex CLI | 選擇已安裝的 CLI，在確認任務後開啟整合終端機。需可由 PATH 啟動 `claude` 或 `codex`，Windows 需要原生 .exe。 |
-| 其他 IDE 助理或聊天工具 | 點「複製任務」取得含專案連結、需求和驗收條件的文字。貼入任一 Agent 對話即可。 |
+| 其他 IDE 助理或聊天工具 | 點「複製任務」取得含專案連結、需求和驗收條件的可讀文字。貼入任一 Agent 對話即可。 |
 
 CLI 任務由程序引數傳遞。CLI 與其他獨立助理如要直接操作 DevOps，需另外接上 MCP。側欄本身不需要 AI 帳號。請遵循組織的資料使用規範，確認工作項目、程式碼及建置錯誤可交給所選服務。
 

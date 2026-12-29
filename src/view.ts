@@ -78,7 +78,7 @@ export class Hub implements vscode.TreeDataProvider<vscode.TreeItem> {
   }
 }
 
-export type Action = 'agent' | 'external' | 'branch' | 'comment' | 'state' | 'refresh' | 'copy';
+export type Action = 'chat' | 'agent' | 'external' | 'branch' | 'comment' | 'state' | 'refresh' | 'copy';
 export function showDetail(entry: Detail, onAction: (action: Action) => void) {
   const panel = vscode.window.createWebviewPanel(
     'devopsServer.details',
@@ -88,6 +88,7 @@ export function showDetail(entry: Detail, onAction: (action: Action) => void) {
   );
   const nonce = randomBytes(16).toString('hex');
   const actions: [Action, string][] = [
+    ['chat', '加到 Chat'],
     ['agent', '交給 Agent'],
     ['copy', '複製任務'],
   ];

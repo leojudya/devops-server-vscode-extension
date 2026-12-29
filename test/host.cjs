@@ -51,6 +51,8 @@ exports.run = async (vscode) => {
     await detail.getByText('複製任務').click();
     const task = await vscode.env.clipboard.readText();
     assert.match(task, /成功重新登入/);
+    assert.match(task, /Azure DevOps 工作項目 #42/);
+    assert.doesNotMatch(task, /"kind":|"sections":/);
     assert.ok(!task.includes(pat));
     await detail.getByText('交給 Agent').click();
     await page.getByText('Claude Code', { exact: false }).first().waitFor();
@@ -60,6 +62,14 @@ exports.run = async (vscode) => {
       .filter({ hasText: '檢查目前專案' })
       .first()
       .waitFor();
+    await detail.getByText('加到 Chat', { exact: true }).click();
+    await page.locator('.interactive-input-editor .view-lines').first().click();
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+A' : 'Control+A');
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+C' : 'Control+C');
+    const chatDraft = await vscode.env.clipboard.readText();
+    assert.match(chatDraft, /Azure DevOps 工作項目 #42/);
+    assert.match(chatDraft, /成功重新登入/);
+    assert.doesNotMatch(chatDraft, /"kind":|"sections":/);
     // Search disposes the old detail webview. Wait for its iframe to detach
     // before checking the new one, even when both show the same work item.
     const previousView = await page.locator('iframe.webview').elementHandle();

@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import { z } from 'zod/v4';
 import { McpEndpoint, startMcp } from './mcp';
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
-import { Detail, DevOps, PullRequest, Update, validatePR, validateUpdate } from './devops';
+import { Detail, DevOps, formatDetail, PullRequest, Update, validatePR, validateUpdate } from './devops';
 
 export function taskText(entry: Detail) {
   const objective = {
@@ -10,7 +10,7 @@ export function taskText(entry: Detail) {
     pr: '請核對本機分支與 PR，檢查可取得的差異與討論，依嚴重程度列出問題、檔案位置和測試缺口。資料不足時請明確指出。',
     build: '請比對本機提交與建置來源，分析失敗步驟，提出最小修復方式，能重現時修正並執行相關測試。',
   }[entry.kind];
-  const data = JSON.stringify(entry, null, 2);
+  const data = formatDetail(entry);
   const context = data.length > 14000 ? data.slice(0, 14000) + '\n…（已截斷，請查閱原始資料）' : data;
   return [
     objective,
@@ -19,11 +19,26 @@ export function taskText(entry: Detail) {
   ].join('\n\n');
 }
 
+export async function addToChat(entry: Detail) {
+  if (!(await vscode.commands.getCommands()).includes('workbench.action.chat.open')) {
+    throw Error('VS Code Chat 無法使用，請改選「複製任務」。');
+  }
+  await vscode.commands.executeCommand('workbench.action.chat.open', {
+    query: taskText(entry),
+    isPartialQuery: true,
+    mode: 'agent',
+  });
+}
+
 export async function handoff(entry: Detail) {
   const query = taskText(entry);
   const choice = await vscode.window.showQuickPick(
     [
-      { label: '$(sparkle) VS Code Chat', description: '填入 Agent 草稿，由你送出', id: 'chat' },
+      {
+        label: '$(comment-discussion) VS Code Chat',
+        description: '直接加到 Chat，整理後的內容由你送出',
+        id: 'chat',
+      },
       { label: '$(terminal) Claude Code', description: '在整合終端機啟動互動式任務', id: 'claude' },
       { label: '$(terminal) Codex CLI', description: '在整合終端機啟動互動式任務', id: 'codex' },
       { label: '$(copy) 複製任務', description: '可貼入任何 AI 助理', id: 'copy' },
@@ -32,14 +47,7 @@ export async function handoff(entry: Detail) {
   );
   if (!choice) return;
   if (choice.id === 'chat') {
-    if (!(await vscode.commands.getCommands()).includes('workbench.action.chat.open')) {
-      throw Error('VS Code Chat 無法使用，請改選「複製任務」。');
-    }
-    await vscode.commands.executeCommand('workbench.action.chat.open', {
-      query,
-      isPartialQuery: true,
-      mode: 'agent',
-    });
+    await addToChat(entry);
   } else if (choice.id === 'codex' || choice.id === 'claude') {
     const name = choice.id === 'codex' ? 'Codex' : 'Claude Code';
     const folders = vscode.workspace.workspaceFolders;

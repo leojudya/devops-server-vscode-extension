@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import { createHash } from 'node:crypto';
 import { Connection, DevOps, Detail, collectionUrl, segment, branchName } from './devops';
-import { registerTools, handoff, copyTask, write, confirm, Session } from './agent';
+import { registerTools, handoff, addToChat, copyTask, write, confirm, Session } from './agent';
 import { Hub, Row, showDetail, Action } from './view';
 import { windowsRequired } from './windows';
 
@@ -214,6 +214,8 @@ export async function activate(context: vscode.ExtensionContext) {
   async function act(s: Session, item: Detail, action: Action) {
     if (!s.current()) return;
     switch (action) {
+      case 'chat':
+        return addToChat(item);
       case 'agent':
         return handoff(item);
       case 'copy':
@@ -259,7 +261,7 @@ export async function activate(context: vscode.ExtensionContext) {
   register('mcp', mcp.manage);
   register('refresh', async () => hub.refresh());
   register('createPR', async () => createPR(session()));
-  for (const action of ['open', 'search', 'agent', 'comment', 'state', 'branch'] as const) {
+  for (const action of ['open', 'search', 'chat', 'agent', 'comment', 'state', 'branch'] as const) {
     register(action, async (row) => {
       if (!api) await configure();
       if (!api) return;

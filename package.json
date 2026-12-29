@@ -75,6 +75,12 @@
         "icon": "$(search)"
       },
       {
+        "command": "devopsServer.chat",
+        "category": "DevOps Server",
+        "title": "加到 Chat",
+        "icon": "$(comment-discussion)"
+      },
+      {
         "command": "devopsServer.agent",
         "category": "DevOps Server",
         "title": "交給 Agent",
@@ -165,9 +171,19 @@
       ],
       "view/item/context": [
         {
+          "command": "devopsServer.chat",
+          "when": "view == devopsServer.hub && viewItem =~ /^(item|pr|build)$/",
+          "group": "inline@0"
+        },
+        {
           "command": "devopsServer.agent",
           "when": "view == devopsServer.hub && viewItem =~ /^(item|pr|build)$/",
           "group": "inline@1"
+        },
+        {
+          "command": "devopsServer.chat",
+          "when": "view == devopsServer.hub && viewItem =~ /^(item|pr|build)$/",
+          "group": "work@3"
         },
         {
           "command": "devopsServer.branch",
