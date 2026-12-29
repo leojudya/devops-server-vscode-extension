@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { Connection, DevOps, Detail, collectionUrl, segment, branchName } from './devops';
 import { registerTools, handoff, copyTask, write, confirm, Session } from './agent';
 import { Hub, Row, showDetail, Action } from './view';
+import { windowsRequired } from './windows';
 
 const { window, commands } = vscode;
 async function safely<T>(run: () => Promise<T>) {
@@ -36,15 +37,6 @@ async function connectionForm(previous?: Connection): Promise<Connection | undef
   });
   if (!url) return;
   const collection = collectionUrl(url);
-  if (
-    collection.startsWith('http:') &&
-    !(await confirm(
-      '使用未加密的 HTTP？',
-      collection + '\nPAT 與專案內容會以明文傳輸，請優先使用 HTTPS。',
-      '仍要連接',
-    ))
-  )
-    return;
   const project = await window.showInputBox({
     title: '連接 DevOps Server · 2/3',
     prompt: 'Team Project 名稱',
@@ -53,14 +45,52 @@ async function connectionForm(previous?: Connection): Promise<Connection | undef
     ignoreFocusOut: true,
   });
   if (!project) return;
-  const pat = await window.showInputBox({
-    title: '連接 DevOps Server · 3/3',
-    prompt: '輸入 ' + collection + ' 的個人存取權杖 (PAT)',
-    password: true,
+  const windows = {
+    label: 'Windows 整合驗證',
+    description: process.platform === 'win32' ? '使用目前 Windows 登入身分' : '需要 Windows 擴充套件主機',
+    auth: 'windows' as const,
+  };
+  const token = { label: '個人存取權杖 (PAT)', description: '使用個人權杖連線', auth: 'pat' as const };
+  const preferWindows = process.platform === 'win32' && (!previous || previous.auth === 'windows');
+  const choice = await window.showQuickPick(preferWindows ? [windows, token] : [token, windows], {
+    title: '連接 DevOps Server · 3/3 · 選擇驗證方式',
+    placeHolder: collection + ' / ' + project.trim(),
     ignoreFocusOut: true,
   });
-  if (!pat?.trim()) return;
-  const connection = { collection, project: project.trim(), pat: pat.trim() };
+  if (!choice) return;
+  if (choice.auth === 'windows' && process.platform !== 'win32') throw Error(windowsRequired);
+  const destination = { collection, project: project.trim() };
+  let connection: Connection;
+  if (choice.auth === 'windows') {
+    const warning = collection.startsWith('http:') ? '\nHTTP 不會加密專案資料，建議使用 HTTPS。' : '';
+    if (
+      !(await confirm(
+        '使用目前 Windows 身分連線？',
+        collection + ' / ' + destination.project + '\n請確認這是信任的內部伺服器。' + warning,
+        '使用 Windows 登入',
+      ))
+    )
+      return;
+    connection = { ...destination, auth: 'windows' };
+  } else {
+    if (
+      collection.startsWith('http:') &&
+      !(await confirm(
+        '使用未加密的 HTTP？',
+        collection + '\nPAT 與專案內容會以明文傳輸，請優先使用 HTTPS。',
+        '仍要連接',
+      ))
+    )
+      return;
+    const pat = await window.showInputBox({
+      title: '連接 DevOps Server · 輸入 PAT',
+      prompt: '輸入 ' + collection + ' 的個人存取權杖 (PAT)',
+      password: true,
+      ignoreFocusOut: true,
+    });
+    if (!pat?.trim()) return;
+    connection = { ...destination, auth: 'pat', pat: pat.trim() };
+  }
   await window.withProgress(
     { location: vscode.ProgressLocation.Notification, title: '正在驗證專案連線…' },
     () => new DevOps(connection).check(),
@@ -167,7 +197,9 @@ export async function activate(context: vscode.ExtensionContext) {
     if (!next) return;
     await change(next);
     await commands.executeCommand('devopsServer.hub.focus');
-    void window.showInformationMessage('已連接 ' + next.project);
+    void window.showInformationMessage(
+      '已連接 ' + next.project + ' · ' + (next.auth === 'windows' ? 'Windows 整合驗證' : 'PAT'),
+    );
   }
 
   async function display(s: Session, item: Detail) {

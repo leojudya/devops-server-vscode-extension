@@ -116,3 +116,44 @@ test('non-VS Code MCP client, bearer auth, origin checks, shutdown', async (t) =
   endpoint.dispose();
   await assert.rejects(fetch(endpoint.url, { headers }));
 });
+
+test('legacy and explicit PAT profiles remain compatible', async (t) => {
+  const { connection, seen } = await setup(t);
+  await new DevOps(connection).check();
+  await new DevOps({ ...connection, auth: 'pat' }).check();
+  assert.equal(seen.length, 2);
+  assert.equal(seen[0].headers.authorization, seen[1].headers.authorization);
+  assert.throws(() => new DevOps({ ...connection, auth: 'pat', pat: '' }));
+});
+
+test(
+  'Windows authentication never falls back to a PAT on a non-Windows host',
+  { skip: process.platform === 'win32' },
+  async (t) => {
+    const { connection, seen } = await setup(t);
+    const api = new DevOps({ ...connection, auth: 'windows' });
+    await assert.rejects(api.check(), /Windows.*擴充套件主機/);
+    assert.equal(seen.length, 0);
+  },
+);
+
+test(
+  'Windows integrated authentication with the actual current account',
+  { skip: process.platform !== 'win32' },
+  async (t) => {
+    const { connection, stop } = await require('./windows-fixture.cjs').windowsFixture();
+    t.after(stop);
+    const api = new DevOps(connection);
+    await api.check();
+    assert.equal((await api.search())[0].title, 'Windows SSO');
+    assert.equal((await api.item(42)).rev, 5);
+    const comment = '測試登入 $(Get-Date) $env:USERNAME';
+    assert.equal((await api.update({ id: 42, rev: 5, comment })).title, comment);
+    await assert.rejects(api.item(43), /302/);
+    await assert.rejects(api.item(44), (e) => /403.*Windows/.test(e.message) && !e.message.includes('PAT'));
+    const controller = new AbortController();
+    const pending = new DevOps(connection, controller.signal).item(42);
+    controller.abort();
+    await assert.rejects(pending, { name: 'AbortError' });
+  },
+);

@@ -1,12 +1,11 @@
 import * as http from 'node:http';
 import * as https from 'node:https';
 import { Parser } from 'htmlparser2';
+import { windowsRequest } from './windows';
 
-export interface Connection {
-  collection: string;
-  project: string;
-  pat: string;
-}
+// Connections saved through v0.1.1 have a PAT and no auth discriminator.
+type Authentication = { auth?: 'pat'; pat: string } | { auth: 'windows'; pat?: never };
+export type Connection = { collection: string; project: string } & Authentication;
 export type Kind = 'item' | 'pr' | 'build';
 export interface Summary {
   kind: Kind;
@@ -114,8 +113,11 @@ export function escapeHtml(value: string) {
     .replaceAll("'", '&#39;');
 }
 
-function failure(code: number) {
-  if (code === 401 || code === 403) return '請檢查 PAT、有效期與專案權限。';
+function failure(code: number, windows: boolean) {
+  if (code === 401 || code === 403)
+    return windows
+      ? '請檢查目前 Windows 帳號的專案權限、網域連線與伺服器的 Windows 驗證設定。'
+      : '請檢查 PAT、有效期與專案權限。';
   if (code >= 300 && code < 400) return '拒絕重新導向，請確認 Collection URL 及登入方式。';
   if (code === 404) return '找不到資源，請檢查 Collection、專案與 ID。';
   if (code === 409 || code === 412) return '資料已變更或資源衝突，請重新整理。';
@@ -123,17 +125,49 @@ function failure(code: number) {
   return '請檢查伺服器與連線。';
 }
 
-// Do not forward credentials on redirects or expose server error pages to chat.
-function send<T>(url: URL, pat: string, method: string, data: unknown, signal?: AbortSignal): Promise<T> {
-  const body = data === undefined ? undefined : Buffer.from(JSON.stringify(data));
+const maxBytes = 16 * 1024 * 1024;
+const timeout = 20000;
+
+// Both transports return only the status for failed requests, never a login page.
+async function send<T>(
+  url: URL,
+  auth: Authentication,
+  method: string,
+  data: unknown,
+  signal?: AbortSignal,
+): Promise<T> {
+  signal?.throwIfAborted();
+  const body = JSON.stringify(data);
+  const contentType = method === 'PATCH' ? 'application/json-patch+json' : 'application/json';
+  const windows = auth.auth === 'windows';
+  const result = windows
+    ? await windowsRequest(url, method, body, contentType, maxBytes, timeout, signal)
+    : await patRequest(url, auth.pat, method, body, contentType, signal);
+  if (result.code < 200 || result.code >= 300)
+    throw Error(`DevOps HTTP ${result.code} · ${failure(result.code, windows)}`);
+  try {
+    return JSON.parse(result.body.toString('utf8').replace(/^\uFEFF/, ''));
+  } catch {
+    throw Error('伺服器未回傳 JSON，請檢查 Collection URL 和登入設定。');
+  }
+}
+
+function patRequest(
+  url: URL,
+  pat: string,
+  method: string,
+  body: string | undefined,
+  contentType: string,
+  signal?: AbortSignal,
+): Promise<{ code: number; body: Buffer }> {
   const headers: http.OutgoingHttpHeaders = {
     Authorization: 'Basic ' + Buffer.from(':' + pat).toString('base64'),
     Accept: 'application/json',
     'X-TFS-FedAuthRedirect': 'Suppress',
   };
   if (body) {
-    headers['Content-Type'] = method === 'PATCH' ? 'application/json-patch+json' : 'application/json';
-    headers['Content-Length'] = body.length;
+    headers['Content-Type'] = contentType;
+    headers['Content-Length'] = Buffer.byteLength(body);
   }
   return new Promise((resolve, reject) => {
     const transport = url.protocol === 'https:' ? https : http;
@@ -141,26 +175,20 @@ function send<T>(url: URL, pat: string, method: string, data: unknown, signal?: 
       const code = res.statusCode ?? 0;
       if (code < 200 || code >= 300) {
         res.destroy();
-        reject(Error(`DevOps HTTP ${code} · ${failure(code)}`));
+        resolve({ code, body: Buffer.alloc(0) });
         return;
       }
       let size = 0;
       const chunks: Buffer[] = [];
       res.on('data', (chunk: Buffer) => {
         size += chunk.length;
-        if (size > 16 * 1024 * 1024) req.destroy(Error('回應超過 16 MB。'));
+        if (size > maxBytes) req.destroy(Error('回應超過 16 MB。'));
         else chunks.push(chunk);
       });
       res.on('error', () => reject(Error('伺服器傳輸中斷。')));
-      res.on('end', () => {
-        try {
-          resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')));
-        } catch {
-          reject(Error('伺服器未回傳 JSON，請檢查 Collection URL 和 PAT 登入設定。'));
-        }
-      });
+      res.on('end', () => resolve({ code, body: Buffer.concat(chunks) }));
     });
-    const timer = setTimeout(() => req.destroy(Error('連線逾時，請確認 VPN 與主機。')), 20000);
+    const timer = setTimeout(() => req.destroy(Error('連線逾時，請確認 VPN 與主機。')), timeout);
     req.on('close', () => clearTimeout(timer));
     req.on('error', reject);
     req.end(body);
@@ -280,21 +308,22 @@ export function branchName(s: string) {
 
 export class DevOps {
   readonly base: string;
-  readonly #pat: string;
+  readonly #auth: Authentication;
   readonly #project: string;
   constructor(
     connection: Connection,
     private readonly signal?: AbortSignal,
   ) {
     this.base = collectionUrl(connection.collection) + '/' + segment(connection.project);
-    this.#pat = field(connection.pat, 512);
+    this.#auth =
+      connection.auth === 'windows' ? { auth: 'windows' } : { auth: 'pat', pat: field(connection.pat, 512) };
     this.#project = connection.project.trim().toLowerCase();
   }
 
   private call<T>(path: string, params: Record<string, string> = {}, method = 'GET', data?: unknown) {
     const url = new URL(this.base + '/_apis/' + path);
     url.search = new URLSearchParams({ ...params, 'api-version': '7.0' }).toString();
-    return send<T>(url, this.#pat, method, data, this.signal);
+    return send<T>(url, this.#auth, method, data, this.signal);
   }
 
   private async query(keyword: string, mine: boolean, limit: number) {

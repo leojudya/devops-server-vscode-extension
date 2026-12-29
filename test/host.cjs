@@ -25,9 +25,10 @@ exports.run = async (vscode) => {
     console.log('Host', vscode.version);
     const setting = command('connect');
     await type('1/3', collection);
-    await click('仍要連接');
     await type('2/3', project);
-    await type('3/3', pat);
+    await page.getByText('個人存取權杖 (PAT)', { exact: true }).first().click();
+    await click('仍要連接');
+    await type('輸入 PAT', pat);
     await setting;
     await page
       .getByText(/#42.*修正登入逾時/)
@@ -113,6 +114,25 @@ exports.run = async (vscode) => {
     await click('確認送出');
     assert.match((await draft).content[0].text, /draft/);
     await client.close();
+    if (process.platform === 'win32') {
+      const windows = await require('./windows-fixture.cjs').windowsFixture();
+      try {
+        const connect = command('connect');
+        await type('1/3', windows.connection.collection);
+        await type('2/3', windows.connection.project);
+        await page.getByText('Windows 整合驗證', { exact: true }).first().click();
+        await click('使用 Windows 登入');
+        await connect;
+        await page
+          .getByText(/#42.*Windows SSO/)
+          .first()
+          .waitFor();
+        assert.match(await call('Item', { id: 42 }), /Windows SSO/);
+        await assert.rejects(fetch(cfg.url, { headers: cfg.headers }));
+      } finally {
+        windows.stop();
+      }
+    }
     const remove = command('disconnect');
     await click('移除');
     await remove;
