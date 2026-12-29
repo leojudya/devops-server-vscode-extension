@@ -5,6 +5,7 @@ async function fixture() {
   const pat = 'fake-test-only-secret';
   const project = 'Product A';
   const seen = [];
+  let nextId = 50;
   const item = {
     id: 42,
     rev: 5,
@@ -54,6 +55,24 @@ async function fixture() {
       url.searchParams.get('api-version') !== '7.0'
     )
       return json({}, 400);
+    if (route.startsWith('POST wit/workitems/$')) {
+      const type = route.slice('POST wit/workitems/$'.length);
+      const fields = Object.fromEntries(
+        data
+          .filter((op) => op.path.startsWith('/fields/'))
+          .map((op) => [op.path.slice('/fields/'.length), op.value]),
+      );
+      return json({
+        id: nextId++,
+        rev: 1,
+        fields: {
+          'System.TeamProject': project,
+          'System.WorkItemType': type,
+          'System.State': 'New',
+          ...fields,
+        },
+      });
+    }
     switch (route) {
       case 'POST wit/wiql':
         return json({ workItems: data.query.includes('missing') ? [] : [{ id: 42 }] });

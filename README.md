@@ -4,7 +4,7 @@
 [![GitHub Release](https://img.shields.io/github/v/release/leojudya/devops-server-vscode-extension)](https://github.com/leojudya/devops-server-vscode-extension/releases/latest)
 [![License MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-從 VS Code 側欄查看地端 Azure DevOps Server 2022 的工作項目、Pull Request 與建置。可以直接操作，也可以把需求、驗收條件、PR 討論或錯誤訊息交給自己選用的 Agent。**不需安裝 Codex**。
+從 VS Code 側欄查看地端 Azure DevOps Server 2022 的工作項目、Pull Request 與建置。可以直接操作，也可以把需求、驗收條件、PR 討論或錯誤訊息交給自己選用的 Agent，或把材料整理成待處理的 Bug、Task 等工作項目。**不需安裝 Codex**。
 
 ## 快速開始
 
@@ -13,6 +13,7 @@
 3. 分別輸入 Collection URL（例如 `https://devops.example.com/tfs/DefaultCollection`）、Team Project **名稱**，再選 **Windows 整合驗證** 或 **個人存取權杖 (PAT)**。若主機未使用 `/tfs`，保留實際部署的路徑即可。網址不要加專案或 `_apis`。
 4. 按 **Ctrl+Alt+D**（macOS **Cmd+Alt+D**），輸入 `#42`、`42` 或標題關鍵字。直接按 Enter 可列出指派給你的項目。
 5. 開啟工作項目，點 **建立分支** 可從目前 HEAD 建立並切換到本機分支。按 **加到 Chat** 會直接把整理成可讀文字的內容放進 Copilot Chat，不需再從整份 JSON 複製；或按 **交給 Agent** 選擇工具。檢查變更、測試並自行推送分支後，執行 **DevOps Server: 建立 Pull Request**，也能由 Agent 提議建立草稿。
+6. 在編輯器選取材料後按右鍵 **DevOps Server: 從材料建立工作項目**，或按側欄標題的 **＋** 後貼上材料，讓 Agent 判斷適合的類型（例如 Bug 或 Task）、整理標題、描述、驗收條件與重現步驟。呼叫 `#adoCreate` 建立前會先顯示確認視窗。
 
 ## 選擇驗證方式
 
@@ -22,14 +23,14 @@
 
 Windows 整合驗證使用系統的 Windows PowerShell 5.1 和 .NET，以目前 Windows 身分直接存取指定的 Collection，不使用代理伺服器，也不跟隨 HTTP 重新導向。遠端開發時以擴充套件主機的位置及帳號為準。若主機在 WSL、Linux 容器或 Linux SSH 上，請選 PAT，或在本機 Windows 視窗開啟專案。
 
-兩種方式都會以 WIQL 測試工作項目讀取權限。Windows 使用者需有相應的 DevOps 專案權限。PAT 至少需要 **Work Items (Read)**。依使用功能再加上 **Code (Read)** 和 **Build (Read)**。留言與變更狀態需要 **Work Items (Read & write)**，建立 PR 需要 **Code (Read & write)** 與相應的儲存庫權限。每個工作區保存一組連線，重新設定會取代它。使用 **移除連線** 清除目前工作區的記錄。
+兩種方式都會以 WIQL 測試工作項目讀取權限。Windows 使用者需有相應的 DevOps 專案權限。PAT 至少需要 **Work Items (Read)**。依使用功能再加上 **Code (Read)** 和 **Build (Read)**。建立工作項目、留言與變更狀態需要 **Work Items (Read & write)**，建立 PR 需要 **Code (Read & write)** 與相應的儲存庫權限。每個工作區保存一組連線，重新設定會取代它。使用 **移除連線** 清除目前工作區的記錄。
 
 ## 選擇 Agent
 
 | 入口 | 使用方式 |
 | --- | --- |
-| VS Code Chat | 在工作項目、PR 或建置按 **加到 Chat**（側欄行內按鈕、右鍵選單或詳細資料頁），或從「交給 Agent」選 VS Code Chat。內容會整理成標題、狀態、連結與各欄位文字，確認草稿後送出。使用支援工具呼叫的模型，並在 Chat 工具選單啟用 DevOps 工具。 |
-| 標準 MCP 用戶端 | 執行「管理本機 MCP 服務」，透過 Streamable HTTP 呼叫全部八個工具。 |
+| VS Code Chat | 在工作項目、PR 或建置按 **加到 Chat**（側欄行內按鈕、右鍵選單或詳細資料頁），或從「交給 Agent」選 VS Code Chat。內容會整理成標題、狀態、連結與各欄位文字，確認草稿後送出。也能貼上材料請 Agent 使用 `#adoCreate` 建立待處理工作項目。使用支援工具呼叫的模型，並在 Chat 工具選單啟用 DevOps 工具。 |
+| 標準 MCP 用戶端 | 執行「管理本機 MCP 服務」，透過 Streamable HTTP 呼叫全部九個工具。 |
 | Claude Code、Codex CLI | 選擇已安裝的 CLI，在確認任務後開啟整合終端機。需可由 PATH 啟動 `claude` 或 `codex`，Windows 需要原生 .exe。 |
 | 其他 IDE 助理或聊天工具 | 點「複製任務」取得含專案連結、需求和驗收條件的可讀文字。貼入任一 Agent 對話即可。 |
 
@@ -55,9 +56,10 @@ MCP 預設關閉。啟用後只綁定擴充套件主機的 `127.0.0.1`，適用�
 | `#adoBuilds` | `devopsServer_Builds` | 最近 20 筆建置 |
 | `#adoBuild` | `devopsServer_Build` | 查看建置來源及失敗步驟 |
 | `#adoUpdate` | `devopsServer_Update` | 依 id 與 rev 留言或改狀態 |
+| `#adoCreate` | `devopsServer_Create` | 依類型建立待處理工作項目（例如 Bug 或 Task），送出前確認 |
 | `#adoCreatePR` | `devopsServer_CreatePR` | 使用已推送的分支建立 PR，預設為草稿 |
 
-可以直接對 Agent 說「讀取工作項目 42，依驗收條件修正程式，跑測試並整理變更摘要。先讓我確認，再將結果留言到工作項目。」也可以說「查詢最近失敗的建置，對照本機提交和錯誤訊息，找出需要補的測試。」
+可以直接對 Agent 說「讀取工作項目 42，依驗收條件修正程式，跑測試並整理變更摘要。先讓我確認，再將結果留言到工作項目。」也可以說「查詢最近失敗的建置，對照本機提交和錯誤訊息，找出需要補的測試。」或「把下面這段錯誤紀錄整理成 Bug，列出標題、重現步驟與驗收條件，先讓我確認再建立工作項目。」
 
 ## 連線與操作限制
 

@@ -75,6 +75,12 @@
         "icon": "$(search)"
       },
       {
+        "command": "devopsServer.create",
+        "category": "DevOps Server",
+        "title": "從材料建立工作項目",
+        "icon": "$(add)"
+      },
+      {
         "command": "devopsServer.chat",
         "category": "DevOps Server",
         "title": "加到 Chat",
@@ -164,9 +170,21 @@
           "group": "navigation@2"
         },
         {
+          "command": "devopsServer.create",
+          "when": "view == devopsServer.hub",
+          "group": "navigation@3"
+        },
+        {
           "command": "devopsServer.mcp",
           "when": "view == devopsServer.hub",
           "group": "navigation@4"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "devopsServer.create",
+          "when": "editorHasSelection && isWorkspaceTrusted",
+          "group": "9_devops@1"
         }
       ],
       "view/item/context": [
@@ -336,6 +354,54 @@
           },
           "required": [
             "id"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "devopsServer_Create",
+        "displayName": "DevOps · 建立工作項目",
+        "modelDescription": "Create a pending work item (for example Bug or Task) from user-provided material, filling title, description, acceptance criteria, repro steps and tags. Use only at user request, summarize the draft for confirmation, and never retry a declined action.",
+        "userDescription": "建立工作項目",
+        "canBeReferencedInPrompt": true,
+        "toolReferenceName": "adoCreate",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Exact work item type name in the project, such as Bug or Task."
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Concise work item title"
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Plain text description prepared from the material"
+            },
+            "acceptanceCriteria": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Plain text acceptance criteria"
+            },
+            "reproSteps": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Plain text reproduction steps"
+            },
+            "tags": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Semicolon-separated tags"
+            }
+          },
+          "required": [
+            "type",
+            "title"
           ],
           "additionalProperties": false
         }

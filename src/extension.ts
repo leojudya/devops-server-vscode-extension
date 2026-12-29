@@ -1,7 +1,16 @@
 import * as vscode from 'vscode';
 import { createHash } from 'node:crypto';
 import { Connection, DevOps, Detail, collectionUrl, segment, branchName } from './devops';
-import { registerTools, handoff, addToChat, copyTask, write, confirm, Session } from './agent';
+import {
+  registerTools,
+  handoff,
+  addToChat,
+  createWorkItemChat,
+  copyTask,
+  write,
+  confirm,
+  Session,
+} from './agent';
 import { Hub, Row, showDetail, Action } from './view';
 import { windowsRequired } from './windows';
 
@@ -260,6 +269,14 @@ export async function activate(context: vscode.ExtensionContext) {
   });
   register('mcp', mcp.manage);
   register('refresh', async () => hub.refresh());
+  register('create', async () => {
+    if (!api) await configure();
+    if (!api) return;
+    const editor = window.activeTextEditor;
+    const material =
+      editor && !editor.selection.isEmpty ? editor.document.getText(editor.selection) : undefined;
+    await createWorkItemChat(material);
+  });
   register('createPR', async () => createPR(session()));
   for (const action of ['open', 'search', 'chat', 'agent', 'comment', 'state', 'branch'] as const) {
     register(action, async (row) => {

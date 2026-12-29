@@ -33,6 +33,14 @@ export interface PullRequest {
   description?: string;
   draft?: boolean;
 }
+export interface NewWorkItem {
+  type: string;
+  title: string;
+  description?: string;
+  acceptanceCriteria?: string;
+  reproSteps?: string;
+  tags?: string;
+}
 
 export function numeric(value: unknown): number {
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1)
@@ -160,7 +168,8 @@ async function send<T>(
 ): Promise<T> {
   signal?.throwIfAborted();
   const body = JSON.stringify(data);
-  const contentType = method === 'PATCH' ? 'application/json-patch+json' : 'application/json';
+  const contentType =
+    method === 'PATCH' || Array.isArray(data) ? 'application/json-patch+json' : 'application/json';
   const windows = auth.auth === 'windows';
   const result = windows
     ? await windowsRequest(url, method, body, contentType, maxBytes, timeout, signal)
@@ -302,6 +311,28 @@ export function validateUpdate(input: Update): Update {
   return { id, rev, comment, state };
 }
 
+function optionalField(value: unknown, max: number) {
+  if (value === undefined || (typeof value === 'string' && value.trim() === '')) return undefined;
+  return field(value, max);
+}
+
+export function validateWorkItem(input: NewWorkItem): NewWorkItem {
+  const type = field(input.type, 128);
+  segment(type);
+  return {
+    type,
+    title: field(input.title),
+    description: optionalField(input.description, 8000),
+    acceptanceCriteria: optionalField(input.acceptanceCriteria, 8000),
+    reproSteps: optionalField(input.reproSteps, 8000),
+    tags: optionalField(input.tags, 1000),
+  };
+}
+
+function htmlField(value: string) {
+  return escapeHtml(value).replace(/\r?\n/g, '<br>');
+}
+
 export function validatePR(input: PullRequest): PullRequest {
   const repository = field(input.repository);
   segment(repository);
@@ -423,9 +454,32 @@ export class DevOps {
       patch.push({
         op: 'add',
         path: '/fields/System.History',
-        value: escapeHtml(comment).replace(/\r?\n/g, '<br>'),
+        value: htmlField(comment),
       });
     return this.workDetail(await this.call<WorkItem>('wit/workitems/' + id, {}, 'PATCH', patch));
+  }
+
+  async createWorkItem(input: NewWorkItem) {
+    const { type, title, description, acceptanceCriteria, reproSteps, tags } = validateWorkItem(input);
+    const patch: { op: string; path: string; value: string }[] = [
+      { op: 'add', path: '/fields/System.Title', value: title },
+    ];
+    if (description)
+      patch.push({ op: 'add', path: '/fields/System.Description', value: htmlField(description) });
+    if (acceptanceCriteria)
+      patch.push({
+        op: 'add',
+        path: '/fields/Microsoft.VSTS.Common.AcceptanceCriteria',
+        value: htmlField(acceptanceCriteria),
+      });
+    if (reproSteps)
+      patch.push({
+        op: 'add',
+        path: '/fields/Microsoft.VSTS.TCM.ReproSteps',
+        value: htmlField(reproSteps),
+      });
+    if (tags) patch.push({ op: 'add', path: '/fields/System.Tags', value: tags });
+    return this.workDetail(await this.call<WorkItem>('wit/workitems/$' + segment(type), {}, 'POST', patch));
   }
 
   async prs() {

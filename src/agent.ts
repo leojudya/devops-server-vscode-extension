@@ -2,7 +2,17 @@ import * as vscode from 'vscode';
 import { z } from 'zod/v4';
 import { McpEndpoint, startMcp } from './mcp';
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
-import { Detail, DevOps, formatDetail, PullRequest, Update, validatePR, validateUpdate } from './devops';
+import {
+  Detail,
+  DevOps,
+  formatDetail,
+  NewWorkItem,
+  PullRequest,
+  Update,
+  validatePR,
+  validateUpdate,
+  validateWorkItem,
+} from './devops';
 
 export function taskText(entry: Detail) {
   const objective = {
@@ -25,6 +35,27 @@ export async function addToChat(entry: Detail) {
   }
   await vscode.commands.executeCommand('workbench.action.chat.open', {
     query: taskText(entry),
+    isPartialQuery: true,
+    mode: 'agent',
+  });
+}
+
+export async function createWorkItemChat(material?: string) {
+  if (!(await vscode.commands.getCommands()).includes('workbench.action.chat.open')) {
+    throw Error('VS Code Chat 無法使用，請改從「管理本機 MCP 服務」連接其他 Agent。');
+  }
+  const text = material?.trim();
+  const excerpt = text && text.length > 12000 ? text.slice(0, 12000) + '\n…（已截斷）' : text;
+  const query = [
+    '請根據我提供的材料整理成 Azure DevOps 待處理工作項目（依內容判斷適合的類型，例如 Bug 或 Task）。',
+    '整理標題、描述、驗收條件、重現步驟與標籤，並使用 #adoCreate 建立；呼叫前請先讓我確認內容。',
+    '未經我同意請勿變更或推送其他遠端資料。',
+    '',
+    '材料：',
+    excerpt || '',
+  ].join('\n');
+  await vscode.commands.executeCommand('workbench.action.chat.open', {
+    query,
     isPartialQuery: true,
     mode: 'agent',
   });
@@ -92,6 +123,14 @@ const updateItem = z.strictObject({
   comment: textField.optional(),
   state: textField.optional(),
 });
+const createItem = z.strictObject({
+  type: textField,
+  title: textField,
+  description: textField.optional(),
+  acceptanceCriteria: textField.optional(),
+  reproSteps: textField.optional(),
+  tags: textField.optional(),
+});
 const createPR = z.strictObject({
   repository: textField,
   source: textField,
@@ -106,8 +145,13 @@ export type Session = { api: DevOps; current: () => boolean; refresh: () => void
 
 type CreatedPR = Awaited<ReturnType<DevOps['createPR']>>;
 export function write(session: Session, input: Update, signal?: AbortSignal): Promise<Detail>;
+export function write(session: Session, input: NewWorkItem, signal?: AbortSignal): Promise<Detail>;
 export function write(session: Session, input: PullRequest, signal?: AbortSignal): Promise<CreatedPR>;
-export async function write(session: Session, input: Update | PullRequest, signal?: AbortSignal) {
+export async function write(
+  session: Session,
+  input: Update | NewWorkItem | PullRequest,
+  signal?: AbortSignal,
+) {
   const { api } = session;
   let apply: () => Promise<Detail | CreatedPR>;
   let title: string, detail: string;
@@ -120,6 +164,19 @@ export async function write(session: Session, input: Update | PullRequest, signa
       .filter(Boolean)
       .join('\n\n');
     apply = () => api.update(update);
+  } else if ('type' in input) {
+    const draft = validateWorkItem(input);
+    title = `建立 ${draft.type} · ${draft.title}？`;
+    detail = [
+      `類型：${draft.type}`,
+      draft.tags ? `標籤：${draft.tags}` : '',
+      draft.description ? `描述：\n${draft.description}` : '',
+      draft.acceptanceCriteria ? `驗收條件：\n${draft.acceptanceCriteria}` : '',
+      draft.reproSteps ? `重現步驟：\n${draft.reproSteps}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+    apply = () => api.createWorkItem(draft);
   } else {
     const pr = validatePR(input);
     title = pr.draft ? '建立草稿 PR？' : '建立正式 PR？';
@@ -164,6 +221,8 @@ async function invoke(connect: Connect, name: string, input: ToolInput, signal: 
         return api.build(lookup.parse(input).id);
       case 'devopsServer_Update':
         return write(session, updateItem.parse(input), signal);
+      case 'devopsServer_Create':
+        return write(session, createItem.parse(input), signal);
       case 'devopsServer_CreatePR':
         return write(session, createPR.parse(input), signal);
       default:
@@ -188,7 +247,11 @@ export function registerTools(context: vscode.ExtensionContext, connect: Connect
       name: t.name,
       description: t.modelDescription,
       inputSchema: t.inputSchema,
-      annotations: { readOnlyHint: !['devopsServer_Update', 'devopsServer_CreatePR'].includes(t.name) },
+      annotations: {
+        readOnlyHint: !['devopsServer_Update', 'devopsServer_Create', 'devopsServer_CreatePR'].includes(
+          t.name,
+        ),
+      },
     }),
   );
   for (const { name } of tools) {
