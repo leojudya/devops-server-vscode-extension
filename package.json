@@ -1,7 +1,7 @@
 {
   "name": "devops-server-agent",
   "publisher": "leojudya",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "displayName": "DevOps Server Agent",
   "description": "在 VS Code 查詢 Azure DevOps Server 2022 工作項目、PR、建置，並交給 Agent 處理。",
   "license": "MIT",
