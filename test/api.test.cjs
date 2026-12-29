@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { fixture } = require('./server.cjs');
-const { DevOps, collectionUrl, validatePR, plain, formatDetail } = require('../out/devops');
+const { DevOps, collectionUrl, validatePR, validateWorkItem, plain, formatDetail } = require('../out/devops');
 const { startMcp } = require('../out/mcp');
 const { Client } = require('@modelcontextprotocol/sdk/client/index.js');
 const { StreamableHTTPClientTransport } = require('@modelcontextprotocol/sdk/client/streamableHttp.js');
@@ -112,6 +112,39 @@ test('optimistic update and escaped comment', async (t) => {
     { op: 'add', path: '/fields/System.History', value: '&lt;i&gt;ok&lt;/i&gt;<br>tested' },
   ]);
   await assert.rejects(api.update({ id: 42, rev: 5, state: 'Active' }), /412/);
+});
+
+test('create pending work item from structured draft', async (t) => {
+  const { api, seen } = await setup(t);
+  assert.throws(() => validateWorkItem({ type: 'Bug', title: ' ' }), /有效字元/);
+  assert.throws(() => validateWorkItem({ type: '../Bug', title: 'x' }), /單一名稱/);
+  const created = await api.createWorkItem({
+    type: 'Bug',
+    title: '修正登入逾時',
+    description: 'Session & 登入\n第二行',
+    acceptanceCriteria: '成功重新登入',
+    reproSteps: '1. 閒置 30 分鐘\n2. 重新整理',
+    tags: 'login; regression',
+  });
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].route, 'POST wit/workitems/$Bug');
+  assert.equal(seen[0].headers['content-type'], 'application/json-patch+json');
+  assert.deepEqual(seen[0].data, [
+    { op: 'add', path: '/fields/System.Title', value: '修正登入逾時' },
+    { op: 'add', path: '/fields/System.Description', value: 'Session &amp; 登入<br>第二行' },
+    { op: 'add', path: '/fields/Microsoft.VSTS.Common.AcceptanceCriteria', value: '成功重新登入' },
+    { op: 'add', path: '/fields/Microsoft.VSTS.TCM.ReproSteps', value: '1. 閒置 30 分鐘<br>2. 重新整理' },
+    { op: 'add', path: '/fields/System.Tags', value: 'login; regression' },
+  ]);
+  assert.equal(created.id, 50);
+  assert.equal(created.kind, 'item');
+  assert.equal(created.status, 'New');
+  assert.equal(created.subtitle, 'Bug');
+  assert.equal(created.sections['描述'], 'Session & 登入\n第二行');
+  assert.equal(created.sections['驗收條件'], '成功重新登入');
+  assert.equal(created.sections['重現步驟'], '1. 閒置 30 分鐘\n2. 重新整理');
+  assert.equal(created.sections['標籤'], 'login; regression');
+  assert.match(created.url, /Product%20A\/_workitems\/edit\/50$/);
 });
 
 test('PR discussion, draft creation, build diagnostics', async (t) => {

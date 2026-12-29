@@ -70,6 +70,12 @@ exports.run = async (vscode) => {
     assert.match(chatDraft, /Azure DevOps 工作項目 #42/);
     assert.match(chatDraft, /成功重新登入/);
     assert.doesNotMatch(chatDraft, /"kind":|"sections":/);
+    await command('create');
+    await page
+      .locator('.interactive-input-editor .view-lines')
+      .filter({ hasText: '請根據我提供的材料' })
+      .first()
+      .waitFor();
     // Search disposes the old detail webview. Wait for its iframe to detach
     // before checking the new one, even when both show the same work item.
     const previousView = await page.locator('iframe.webview').elementHandle();
@@ -80,7 +86,7 @@ exports.run = async (vscode) => {
     await previousView.dispose();
     await detail.getByText('成功重新登入').waitFor();
     const names = vscode.lm.tools.map((t) => t.name).filter((n) => n.startsWith('devopsServer_'));
-    assert.equal(names.length, 8);
+    assert.equal(names.length, 9);
     const call = async (name, input = {}) =>
       (await vscode.lm.invokeTool('devopsServer_' + name, { input, toolInvocationToken: undefined }))
         .content[0].value;
@@ -120,6 +126,19 @@ exports.run = async (vscode) => {
     const stale = await mcp('Update', update);
     assert.equal(stale.isError, true);
     assert.equal(fixtureServer.seen.filter((r) => r.route.startsWith('PATCH')).length, 1);
+    const created = mcp('Create', {
+      type: 'Bug',
+      title: '從材料建立工作項目',
+      description: '登入失敗',
+      acceptanceCriteria: '可重新登入',
+      tags: 'login',
+    });
+    await click('確認送出');
+    const createdText = (await created).content[0].text;
+    assert.match(createdText, /"id":50/);
+    assert.match(createdText, /"status":"New"/);
+    assert.match(createdText, /登入失敗/);
+    assert.equal(fixtureServer.seen.filter((r) => r.route === 'POST wit/workitems/$Bug').length, 1);
     const draft = mcp('CreatePR', { repository: 'Web App', source: 'work/42', target: 'main', title: 'Fix' });
     await click('確認送出');
     assert.match((await draft).content[0].text, /draft/);
@@ -147,7 +166,7 @@ exports.run = async (vscode) => {
     await click('移除');
     await remove;
     await assert.rejects(fetch(cfg.url, { headers: cfg.headers }));
-    console.log('8 tools, MCP, confirmation, cancellation, disconnect OK');
+    console.log('9 tools, MCP, confirmation, cancellation, disconnect OK');
   } catch (e) {
     console.error((await page.locator('body').innerText()).slice(-1400));
     console.error(page.frames().map((f) => f.url().slice(0, 90)));
