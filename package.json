@@ -17,21 +17,23 @@
   "scripts": {
     "compile": "tsc -p . && esbuild src/extension.ts --bundle --platform=node --target=node22 --external:vscode --outfile=dist/extension.js --minify --sourcemap --metafile=out/meta.json && node scripts/notices.cjs",
     "vscode:prepublish": "npm run compile",
-    "test": "npm run compile && node --test test/*.test.cjs",
+    "test": "npm run compile && npm run check:current && node --test test/*.test.cjs",
     "test:host": "npm run compile && node test/launch.cjs",
     "package": "vsce package --no-dependencies",
     "test:vsix": "npm run package && node test/launch.cjs --vsix",
-    "format": "prettier --write \"src/**/*.ts\" \"test/**/*.cjs\" \"scripts/**/*.cjs\""
+    "format": "prettier --write \"src/**/*.ts\" \"test/**/*.cjs\" \"scripts/**/*.cjs\"",
+    "check:current": "tsc -p tsconfig.current.json"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
-    "@types/vscode": "^1.105.0",
+    "@types/vscode": "1.105.0",
     "@vscode/test-electron": "^4.0.0",
     "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.28.2",
     "playwright-core": "^1.66.1",
     "prettier": "^3.10.3",
-    "typescript": "^7.1.2"
+    "typescript": "^7.1.2",
+    "vscode-current": "npm:@types/vscode@^1.150.0"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.3",

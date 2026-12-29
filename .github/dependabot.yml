@@ -7,6 +7,11 @@ updates:
       day: monday
       time: "09:00"
       timezone: Asia/Taipei
+    # The baseline declarations must match engines.vscode for vsce.
+    # CI also type-checks the newer API through the vscode-current alias.
+    ignore:
+      - dependency-name: "@types/vscode"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
     groups:
       npm-non-major:
         update-types: [minor, patch]
