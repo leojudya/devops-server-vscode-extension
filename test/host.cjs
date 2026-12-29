@@ -59,9 +59,14 @@ exports.run = async (vscode) => {
       .filter({ hasText: '檢查目前專案' })
       .first()
       .waitFor();
+    // Search disposes the old detail webview. Wait for its iframe to detach
+    // before checking the new one, even when both show the same work item.
+    const previousView = await page.locator('iframe.webview').elementHandle();
     const lookup = command('search');
     await type('搜尋工作項目', '#42');
     await lookup;
+    await page.waitForFunction((frame) => !frame.isConnected, previousView);
+    await previousView.dispose();
     await detail.getByText('成功重新登入').waitFor();
     const names = vscode.lm.tools.map((t) => t.name).filter((n) => n.startsWith('devopsServer_'));
     assert.equal(names.length, 8);
