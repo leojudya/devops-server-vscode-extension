@@ -226,7 +226,7 @@ export function registerTools(context: vscode.ExtensionContext, connect: Connect
         )
           return;
         if (!original.current() || endpoint) return;
-        const active = await startMcp(tools, (name, input, signal) => {
+        const active = await startMcp(context.extension.packageJSON.version, tools, (name, input, signal) => {
           if (!original.current() || endpoint !== active) throw Error('MCP 連線已過期。');
           return invoke(connect, name, input, signal);
         });

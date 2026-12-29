@@ -91,6 +91,7 @@ exports.run = async (vscode) => {
     await client.connect(
       new StreamableHTTPClientTransport(new URL(cfg.url), { requestInit: { headers: cfg.headers } }),
     );
+    assert.equal(client.getServerVersion().version, require('../package.json').version);
     assert.deepEqual((await client.listTools()).tools.map((t) => t.name).sort(), names.sort());
     const mcp = (name, args = {}) => client.callTool({ name: 'devopsServer_' + name, arguments: args });
     assert.match((await mcp('Search')).content[0].text, /修正登入逾時/);

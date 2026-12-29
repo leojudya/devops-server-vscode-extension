@@ -11,6 +11,7 @@ export interface McpEndpoint {
 }
 
 export async function startMcp(
+  version: string,
   tools: Tool[],
   invoke: (name: string, input: Record<string, unknown>, signal: AbortSignal) => Promise<string>,
 ): Promise<McpEndpoint> {
@@ -35,7 +36,7 @@ export async function startMcp(
       res.writeHead(405, { Allow: 'POST' }).end();
       return;
     }
-    const mcp = new Server({ name: 'devops-server', version: '0.1.0' }, { capabilities: { tools: {} } });
+    const mcp = new Server({ name: 'devops-server', version }, { capabilities: { tools: {} } });
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
       enableJsonResponse: true,

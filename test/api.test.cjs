@@ -89,8 +89,10 @@ test('PR discussion, draft creation, build diagnostics', async (t) => {
 
 test('non-VS Code MCP client, bearer auth, origin checks, shutdown', async (t) => {
   const { api } = await setup(t);
-  const endpoint = await startMcp([{ name: 'item', inputSchema: { type: 'object' } }], async (name, args) =>
-    JSON.stringify(await api.item(args.id)),
+  const endpoint = await startMcp(
+    '1.2.3',
+    [{ name: 'item', inputSchema: { type: 'object' } }],
+    async (name, args) => JSON.stringify(await api.item(args.id)),
   );
   t.after(() => endpoint.dispose());
   const headers = { Authorization: 'Bearer ' + endpoint.token };
@@ -103,6 +105,7 @@ test('non-VS Code MCP client, bearer auth, origin checks, shutdown', async (t) =
   await client.connect(
     new StreamableHTTPClientTransport(new URL(endpoint.url), { requestInit: { headers } }),
   );
+  assert.equal(client.getServerVersion().version, '1.2.3');
   assert.equal((await client.listTools()).tools[0].name, 'item');
   assert.match(
     (await client.callTool({ name: 'item', arguments: { id: 42 } })).content[0].text,
