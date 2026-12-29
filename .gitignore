@@ -1,0 +1,8 @@
+node_modules/
+.vscode-test/
+out/
+*.vsix
+*.log
+.env*
+dist/
+SHA256SUMS

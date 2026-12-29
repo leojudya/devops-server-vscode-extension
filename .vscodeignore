@@ -1,0 +1,7 @@
+**/*
+!dist/extension.js
+!media/devops.svg
+!package.json
+!README.md
+!dist/THIRD_PARTY_NOTICES.txt
+!LICENSE

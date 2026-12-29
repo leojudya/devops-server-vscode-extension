@@ -1,0 +1,124 @@
+const { chromium } = require('playwright-core');
+const { fixture } = require('./server.cjs');
+const assert = require('node:assert/strict');
+const { Client } = require('@modelcontextprotocol/sdk/client/index.js');
+const { StreamableHTTPClientTransport } = require('@modelcontextprotocol/sdk/client/streamableHttp.js');
+
+exports.run = async (vscode) => {
+  const fixtureServer = await fixture();
+  const { collection, project, pat } = fixtureServer.connection;
+  const browser = await chromium.connectOverCDP('http://127.0.0.1:' + process.env.TEST_PORT);
+  const page = browser
+    .contexts()[0]
+    .pages()
+    .find((p) => p.url().includes('workbench'));
+  page.setDefaultTimeout(9000);
+  const command = (name) => vscode.commands.executeCommand('devopsServer.' + name);
+  const type = async (title, value) => {
+    const widget = page.locator('.quick-input-widget:visible');
+    await widget.getByText(title, { exact: false }).first().waitFor();
+    await widget.locator('input:visible').first().fill(value);
+    await page.keyboard.press('Enter');
+  };
+  const click = (label) => page.getByRole('button', { name: label, exact: true }).first().click();
+  try {
+    console.log('Host', vscode.version);
+    const setting = command('connect');
+    await type('1/3', collection);
+    await click('仍要連接');
+    await type('2/3', project);
+    await type('3/3', pat);
+    await setting;
+    await page
+      .getByText(/#42.*修正登入逾時/)
+      .first()
+      .click();
+    console.log('Connected and opened item');
+    const detail = page.frameLocator('iframe.webview').frameLocator('iframe#active-frame');
+    await detail.getByText('成功重新登入').waitFor();
+    await page.screenshot({ path: require('node:path').resolve(__dirname, '../.vscode-test/detail.png') });
+    await detail.getByText('建立分支').click();
+    await type('建立並切換', 'work/42');
+    const cwd = vscode.workspace.workspaceFolders[0].uri.fsPath;
+    const branch = () =>
+      require('node:child_process')
+        .execFileSync('git', ['branch', '--show-current'], { cwd, encoding: 'utf8' })
+        .trim();
+    for (let i = 0; i < 50 && branch() !== 'work/42'; i++)
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    assert.equal(branch(), 'work/42');
+    await detail.getByText('複製任務').click();
+    const task = await vscode.env.clipboard.readText();
+    assert.match(task, /成功重新登入/);
+    assert.ok(!task.includes(pat));
+    await detail.getByText('交給 Agent').click();
+    await page.getByText('Claude Code', { exact: false }).first().waitFor();
+    await page.getByText('VS Code Chat', { exact: false }).first().click();
+    await page
+      .locator('.interactive-input-editor .view-lines')
+      .filter({ hasText: '檢查目前專案' })
+      .first()
+      .waitFor();
+    const lookup = command('search');
+    await type('搜尋工作項目', '#42');
+    await lookup;
+    await detail.getByText('成功重新登入').waitFor();
+    const names = vscode.lm.tools.map((t) => t.name).filter((n) => n.startsWith('devopsServer_'));
+    assert.equal(names.length, 8);
+    const call = async (name, input = {}) =>
+      (await vscode.lm.invokeTool('devopsServer_' + name, { input, toolInvocationToken: undefined }))
+        .content[0].value;
+    assert.match(await call('Item', { id: 42 }), /成功重新登入/);
+    assert.match(await call('PR', { id: 8 }), /auth.ts/);
+    assert.match(await call('Build', { id: 10 }), /TimeoutError/);
+    console.log('VS Code tools and task handoff OK');
+    const start = command('mcp');
+    await click('啟用');
+    await page
+      .getByText(/複製 MCP 設定/)
+      .first()
+      .click();
+    await start;
+    const cfg = JSON.parse(await vscode.env.clipboard.readText()).mcpServers.devops;
+    assert.ok(!JSON.stringify(cfg).includes(pat));
+    await page.getByText('DevOps MCP', { exact: false }).first().waitFor();
+    const client = new Client({ name: 'agent-test', version: '1.0' });
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(cfg.url), { requestInit: { headers: cfg.headers } }),
+    );
+    assert.deepEqual((await client.listTools()).tools.map((t) => t.name).sort(), names.sort());
+    const mcp = (name, args = {}) => client.callTool({ name: 'devopsServer_' + name, arguments: args });
+    assert.match((await mcp('Search')).content[0].text, /修正登入逾時/);
+    assert.match((await mcp('PRs')).content[0].text, /登入處理/);
+    assert.match((await mcp('Builds')).content[0].text, /Web CI/);
+    const update = { id: 42, rev: 5, comment: 'verified' };
+    const cancelled = mcp('Update', update);
+    await page.getByText('確認送出', { exact: true }).first().waitFor();
+    await page.keyboard.press('Escape');
+    assert.equal((await cancelled).isError, true);
+    assert.equal(fixtureServer.seen.filter((r) => r.route.startsWith('PATCH')).length, 0);
+    const approved = mcp('Update', update);
+    await click('確認送出');
+    assert.match((await approved).content[0].text, /"rev":6/);
+    const stale = await mcp('Update', update);
+    assert.equal(stale.isError, true);
+    assert.equal(fixtureServer.seen.filter((r) => r.route.startsWith('PATCH')).length, 1);
+    const draft = mcp('CreatePR', { repository: 'Web App', source: 'work/42', target: 'main', title: 'Fix' });
+    await click('確認送出');
+    assert.match((await draft).content[0].text, /draft/);
+    await client.close();
+    const remove = command('disconnect');
+    await click('移除');
+    await remove;
+    await assert.rejects(fetch(cfg.url, { headers: cfg.headers }));
+    console.log('8 tools, MCP, confirmation, cancellation, disconnect OK');
+  } catch (e) {
+    console.error((await page.locator('body').innerText()).slice(-1400));
+    console.error(page.frames().map((f) => f.url().slice(0, 90)));
+    await page.screenshot({ path: require('node:path').resolve(__dirname, '../.vscode-test/error.png') });
+    throw e;
+  } finally {
+    fixtureServer.stop();
+    await browser.close();
+  }
+};
