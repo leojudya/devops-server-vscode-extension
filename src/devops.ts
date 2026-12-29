@@ -113,6 +113,28 @@ export function escapeHtml(value: string) {
     .replaceAll("'", '&#39;');
 }
 
+const detailTitles: Record<Kind, string> = { item: '工作項目', pr: 'Pull Request', build: '建置' };
+export function formatDetail(entry: Detail) {
+  const meta =
+    entry.kind === 'item'
+      ? `類型：${entry.subtitle}`
+      : entry.kind === 'pr'
+        ? `儲存庫：${entry.subtitle}`
+        : `分支：${entry.subtitle}`;
+  const lines = [`Azure DevOps ${detailTitles[entry.kind]} #${entry.id}`, `標題：${entry.title}`];
+  if (entry.subtitle) lines.push(meta);
+  lines.push(`狀態：${entry.status}`);
+  if (entry.rev) lines.push(`版本：rev ${entry.rev}`);
+  if (entry.url) lines.push(`連結：${entry.url}`);
+  for (const [name, value] of Object.entries(entry.sections)) {
+    const content = value.trim();
+    if (!content) continue;
+    if (name === '分支' && content.replace(/^refs\/heads\//, '') === entry.subtitle) continue;
+    lines.push('', `${name}：`, content);
+  }
+  return lines.join('\n');
+}
+
 function failure(code: number, windows: boolean) {
   if (code === 401 || code === 403)
     return windows

@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { fixture } = require('./server.cjs');
-const { DevOps, collectionUrl, validatePR, plain } = require('../out/devops');
+const { DevOps, collectionUrl, validatePR, plain, formatDetail } = require('../out/devops');
 const { startMcp } = require('../out/mcp');
 const { Client } = require('@modelcontextprotocol/sdk/client/index.js');
 const { StreamableHTTPClientTransport } = require('@modelcontextprotocol/sdk/client/streamableHttp.js');
@@ -42,6 +42,48 @@ test('7.0 project path, WIQL search and details', async (t) => {
   assert.match(item.sections['重現步驟'], /30 分鐘/);
   assert.match(item.url, /Product%20A\/_workitems\/edit\/42$/);
   assert.deepEqual(await api.states('Bug'), ['Active', 'Closed']);
+});
+
+test('formats details for chat as readable text rather than raw JSON', () => {
+  const text = formatDetail({
+    kind: 'item',
+    id: 42,
+    title: '修正登入逾時',
+    status: 'Active',
+    subtitle: 'Bug',
+    rev: 5,
+    url: 'https://dev/tfs/DefaultCollection/Product%20A/_workitems/edit/42',
+    sections: {
+      負責人: 'Lee',
+      反覆項目: '',
+      描述: 'Session & 登入',
+      驗收條件: '成功重新登入',
+      標籤: '',
+    },
+  });
+  assert.match(text, /^Azure DevOps 工作項目 #42$/m);
+  assert.match(text, /^標題：修正登入逾時$/m);
+  assert.match(text, /^類型：Bug$/m);
+  assert.match(text, /^狀態：Active$/m);
+  assert.match(text, /^版本：rev 5$/m);
+  assert.match(text, /^連結：https:\/\/dev\/.*\/edit\/42$/m);
+  assert.match(text, /描述：\nSession & 登入/);
+  assert.match(text, /驗收條件：\n成功重新登入/);
+  assert.doesNotMatch(text, /反覆項目|標籤：/);
+  assert.doesNotMatch(text, /"kind"|"sections"|\{/);
+  const build = formatDetail({
+    kind: 'build',
+    id: 10,
+    title: 'Web CI · 2026.15',
+    status: 'failed',
+    subtitle: 'main',
+    url: 'https://dev/tfs/DefaultCollection/Product%20A/_build/results?buildId=10',
+    sections: { 分支: 'refs/heads/main', 失敗步驟: 'unit tests\nTimeoutError' },
+  });
+  assert.match(build, /^Azure DevOps 建置 #10$/m);
+  assert.match(build, /^分支：main$/m);
+  assert.doesNotMatch(build, /refs\/heads\/main/);
+  assert.match(build, /失敗步驟：\nunit tests\nTimeoutError/);
 });
 
 test('safe failures and cancellation', async (t) => {
